@@ -27,6 +27,13 @@ def fill(template: str, params: dict[str, str]) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: params.get(m[1], m[0]), template)
 
 
+def fill_shell(template: str, params: dict[str, str]) -> str:
+    """Like fill(), for shell commands. The values become shell variables, so
+    nothing that was said can run as code."""
+    values = "".join(f"{k}={shlex.quote(v)}; " for k, v in params.items())
+    return values + fill(template, {k: f"${{{k}}}" for k in params})
+
+
 class Executor:
     BUTTONS_YDO: ClassVar[dict[str, str]] = {
         "left": "0xC0",
@@ -64,7 +71,10 @@ class Executor:
             return
 
         if shell:
-            self.started.append(subprocess.Popen(str(args[0]), shell=True))
+            # Own session, so Ctrl+C on inumaki doesn't reach it.
+            self.started.append(
+                subprocess.Popen(str(args[0]), shell=True, start_new_session=True)
+            )
         else:
             cmd = [str(a) for a in args]
             self._check(cmd[0], subprocess.run(cmd, check=False).returncode)
@@ -108,7 +118,7 @@ class Executor:
 
     def question(self, cmd: str, params: dict[str, str]) -> str:
         """The question a `confirm` command prints, "" if it failed."""
-        cmd = fill(cmd, params)
+        cmd = fill_shell(cmd, params)
         if self.dry_run:
             log(f"  (dry-run) ask output of: {cmd}")
             return "Confirm?"
@@ -218,7 +228,9 @@ class Executor:
     def run(self, action: Action, params: dict[str, str] | None = None) -> None:
         if params:  # fill "{name}" placeholders from regex captures
             filled: dict[str, object] = {
-                k: fill(v, params) if isinstance(v, str) else v
+                k: (fill_shell if k == "cmd" else fill)(v, params)
+                if isinstance(v, str)
+                else v
                 for k, v in action.items()
             }
             # Same keys, strings stay strings: still the same kind of Action.
@@ -269,7 +281,14 @@ class Executor:
 
         elif action["type"] == "type":
             text = action["text"]
-            if ydo:
+            # ydotool only has keys for ASCII, and reports success regardless.
+            accents = ydo and not text.isascii()
+            if accents and shutil.which("wtype"):
+                self._run("wtype", "--", text)
+            elif ydo:
+                if accents:
+                    log("  wtype not found: accents will be missing")
+                    self.failed = True
                 self._run("ydotool", "type", "--", text)
             else:
                 self._run("xdotool", "type", "--", text)

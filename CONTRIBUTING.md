@@ -87,7 +87,7 @@ How one utterance flows through it:
 ## Adding an action type
 
 1. In `config.py`, add a TypedDict for it with `type: Literal["..."]`.
-2. Add it to the `Action` union and to `ACTION_TYPES`.
+2. Add it to the `Action` union.
 3. Handle it in `Executor.run` in `actions.py`. Compare `action["type"]`
    directly so the type checker narrows `action` to your TypedDict.
    Exception: actions that need state across utterances, like `repeat`

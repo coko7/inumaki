@@ -44,7 +44,8 @@ For now, these are the supported actions:
 - Python 3.11+
 - **Optional:** `gtk-launch` (for "open X"), `hyprctl` (for the Hyprland
   window and workspace commands), `playerctl` and `wpctl` (for the media
-  and volume commands), `espeak-ng` (for spoken answers)
+  and volume commands), `espeak-ng` (for spoken answers), `wtype` (to type
+  accents and other non-ASCII text on Wayland, which `ydotool` can't)
 
 ### For Wayland users only
 
@@ -165,6 +166,7 @@ entries. It is git-ignored; `config.example.toml` is the template.
 | `language` | `en` | Transcription language |
 | `wake_word` | `""` | If set, only sentences starting with it are acted on |
 | `silence_ms` | `700` | Pause length that ends a sentence |
+| `max_utterance_s` | `10` | Longest sentence, in seconds; the rest is ignored until you pause |
 | `energy_threshold` | `0` | Speech loudness threshold; `0` = auto-calibrate |
 | `fuzzy_cutoff` | `0.8` | How close a mishearing must be to count (0-1) |
 | `screen` | `[1920, 1080]` | Resolution, used for `"50%"` coordinates |
@@ -249,6 +251,9 @@ actions = [
   Whisper's original text instead (keeps casing and punctuation).
 - Named groups like `(?P<app>...)` fill `{app}` in the actions. Any other
   braces are left as they are.
+- In shell commands (`cmd`, `confirm`), write `"{text}"` with double quotes
+  to keep it as one argument. It becomes a shell variable there, so what you
+  say never runs as code, but it doesn't work inside single quotes.
 - Priority: a phrase equal to the whole sentence, then patterns, then
   phrases contained in the sentence, then fuzzy matches.
 
@@ -329,8 +334,8 @@ text is typed as you wrote it.
 Key codes for ydotool are Linux input event codes, listed in
 `/usr/include/linux/input-event-codes.h`.
 
-An unknown action `type` stops the script at startup with the list of
-valid types, so typos in `config.toml` show up immediately.
+An unknown action `type`, or an unknown or missing key, stops the script at
+startup, so typos in `config.toml` show up immediately.
 
 ## Troubleshooting
 

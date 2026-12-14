@@ -52,6 +52,8 @@ def capture(
     """Read mic, push complete utterances (float32 arrays) onto out_q.
 
     Frames read while muted() are dropped; an utterance under way goes on after.
+    What follows a too long utterance is dropped until the next pause: it's the
+    end of a sentence, not a command.
     """
 
     cmd = [
@@ -91,7 +93,7 @@ def capture(
     preroll: collections.deque[bytes] = collections.deque(maxlen=300 // FRAME_MS)
 
     buf: list[bytes] = []
-    voiced, quiet, loud = False, 0, 0
+    voiced, quiet, loud, skipping = False, 0, 0, False
     try:
         while not stop.is_set():
             frame = read_frame()
@@ -99,6 +101,11 @@ def capture(
                 continue
 
             is_loud = rms(frame) > threshold
+            if skipping:
+                quiet = 0 if is_loud else quiet + 1
+                skipping = quiet < silence_frames
+                continue
+
             if not voiced:
                 preroll.append(frame)
                 if is_loud:
@@ -112,11 +119,13 @@ def capture(
                 if loud >= min_frames:
                     if len(buf) >= max_frames:
                         log(
-                            "  utterance hit max_utterance_s; background noise "
-                            + f"may be above threshold {threshold:.0f}"
+                            "  utterance hit max_utterance_s, ignoring the rest "
+                            + "until a pause; background noise may be above "
+                            + f"threshold {threshold:.0f}"
                         )
                     pcm = np.frombuffer(b"".join(buf), dtype=np.int16)
                     out_q.put(pcm.astype(np.float32) / np.float32(32768.0))
+                skipping = quiet < silence_frames
                 voiced = False
                 preroll.clear()
     finally:

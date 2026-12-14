@@ -212,16 +212,20 @@ class Dispatcher:
                 self._ask(cmd, params, question)
                 return
 
-        for action in cmd["actions"]:
-            if action["type"] == "repeat":
-                if self.last and "confirm" in self.last[0]:
-                    self._run(*self.last)
-                    return
-                self._repeat()
-            elif action["type"] == "listening":
-                self._set_listening(action["enabled"])
-            else:
-                self.executor.run(action, params)
+        try:
+            for action in cmd["actions"]:
+                if action["type"] == "repeat":
+                    if self.last and "confirm" in self.last[0]:
+                        self._run(*self.last)
+                        return
+                    self._repeat()
+                elif action["type"] == "listening":
+                    self._set_listening(action["enabled"])
+                else:
+                    self.executor.run(action, params)
+        except Exception as e:  # e.g. a bad value in the config: keep listening
+            log(f"  failed: {type(e).__name__}: {e}")
+            self.executor.failed = True
 
         self._finish()
 

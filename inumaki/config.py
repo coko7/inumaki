@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from typing import Literal, NotRequired, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict, cast, get_args
 
 import tomllib
 
@@ -148,24 +148,10 @@ Action = (
     | ListeningAction
 )
 
-# Keep in sync with the `type` literals above.
-ACTION_TYPES: frozenset[str] = frozenset(
-    {
-        "move",
-        "move_relative",
-        "click",
-        "scroll",
-        "type",
-        "key",
-        "shell",
-        "say",
-        "launch",
-        "focus",
-        "sleep",
-        "repeat",
-        "listening",
-    }
-)
+# "move" -> MoveAction etc.
+ACTION_TYPES: dict[str, type] = {
+    get_args(t.__annotations__["type"])[0]: t for t in get_args(Action)
+}
 
 
 class Dictate(TypedDict):
@@ -186,14 +172,32 @@ class Command(TypedDict):
     actions: list[Action]
 
 
+class Config(TypedDict):
+    settings: NotRequired[Settings]
+    command: NotRequired[list[Command]]
+
+
+def check_keys(table: object, spec: type, where: str) -> None:
+    """Exit if `table` has keys that the TypedDict `spec` hasn't, or lacks some."""
+    keys = cast(dict[str, object], table).keys()
+    required = cast(frozenset[str], getattr(spec, "__required_keys__"))
+    problems = [f"unknown key {k!r}" for k in sorted(keys - spec.__annotations__)]
+    problems += [f"missing key {k!r}" for k in sorted(required - keys)]
+    if problems:
+        sys.exit(f"{where}: {', '.join(problems)}")
+
+
 def load_config(path: Path | str) -> tuple[Settings, list[Command]]:
     with open(path, "rb") as f:
         cfg: dict[str, object] = tomllib.load(f)
 
-    # The TOML is trusted to match the types above; apart from action types
-    # it isn't validated. Casting via `object` tells the checker that's on us.
+    # Keys are checked, so that a typo can't silently drop e.g. a `confirm`.
+    # Values are trusted to match the types above. Casting via `object` tells
+    # the checker that's on us.
+    check_keys(cfg, Config, str(path))
     overrides = cast(dict[str, object], cfg.get("settings", {}))
     merged: dict[str, object] = {**DEFAULT_SETTINGS, **overrides}
+    check_keys(merged, Settings, f"{path}, [settings]")
     settings = cast(Settings, cast(object, merged))
     commands = cast(list[Command], cfg.get("command", []))
 
@@ -201,11 +205,19 @@ def load_config(path: Path | str) -> tuple[Settings, list[Command]]:
         sys.exit(f"No [[command]] entries in {path}")
 
     for command in commands:
+        name = command.get("phrases") or command.get("pattern")
+        where = f"{path}, command {name!r}"
+        check_keys(command, Command, where)
+        if "dictate" in command:
+            check_keys(command["dictate"], Dictate, f"{where}, dictate")
+
         for action in command["actions"]:
-            if action["type"] not in ACTION_TYPES:
+            spec = ACTION_TYPES.get(action.get("type", ""))
+            if not spec:
                 sys.exit(
-                    f"Unknown action type {action['type']!r} in {path}; "
+                    f"Unknown action type {action.get('type')!r} in {path}; "
                     + f"expected one of: {', '.join(sorted(ACTION_TYPES))}"
                 )
+            check_keys(action, spec, f"{where}, {action['type']} action")
 
     return settings, commands
