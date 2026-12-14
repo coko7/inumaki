@@ -75,6 +75,9 @@ How one utterance flows through it:
    and `listen_mic` sends the next clip to `Dictation`, unless the English
    pass heard exactly a pause phrase, which cancels the dictation.
 
+   If the command has `confirm`, `Dispatcher._run` asks the question and
+   keeps the command in `Dispatcher.asked`. The next utterance either
+   confirms it or drops it.
 4. `Executor.finish` checks exit codes, giving background commands a
    second to fail, and `Dispatcher.play` beeps the outcome, unless
    `Executor.speak` already told it. Both are set in `listen_mic`, so

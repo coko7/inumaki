@@ -25,6 +25,7 @@ class Settings(TypedDict):
     dictation_model: str
     sounds: bool
     voice: str
+    confirm_words: list[str]
 
 
 DEFAULT_SETTINGS: Settings = {
@@ -47,6 +48,7 @@ DEFAULT_SETTINGS: Settings = {
     "dictation_model": "small",  # multilingual, for commands with `dictate`
     "sounds": True,  # beep when a command worked, failed or wasn't understood
     "voice": "espeak-ng",  # shell command that speaks its stdin, "" = never speak
+    "confirm_words": ["yes", "yes please", "confirm"],  # for commands with `confirm`
 }
 
 
@@ -170,6 +172,7 @@ class Command(TypedDict):
     pattern: NotRequired[str]
     raw: NotRequired[bool]
     dictate: NotRequired[Dictate]
+    confirm: NotRequired[str]  # shell command that prints the question to ask first
     actions: list[Action]
 
 

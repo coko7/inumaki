@@ -16,7 +16,7 @@ from .util import log
 # How long background commands get to fail before they count as started.
 START_WAIT_S = 1
 
-# Limits for `say`: the mic is muted and nothing else runs until it's done.
+# Limits for `say` and `confirm`: the mic is muted and nothing else runs until it's done.
 ANSWER_TIMEOUT_S = 5
 ANSWER_MAX_CHARS = 200
 
@@ -94,6 +94,26 @@ class Executor:
             log(f"  (dry-run) say output of: {cmd}")
             return
 
+        text = self._output(cmd)
+        if not text:
+            return
+
+        log(f'  answer: "{text}"')
+        if self.speak(text):
+            self.spoke = True
+        else:
+            self.failed = True
+
+    def question(self, cmd: str, params: dict[str, str]) -> str:
+        """The question a `confirm` command prints, "" if it failed."""
+        cmd = fill(cmd, params)
+        if self.dry_run:
+            log(f"  (dry-run) ask output of: {cmd}")
+            return "Confirm?"
+        return self._output(cmd)
+
+    def _output(self, cmd: str) -> str:
+        """What a shell command prints, as one short line. "" is a failure."""
         try:
             done = subprocess.run(
                 cmd,
@@ -107,18 +127,17 @@ class Executor:
         except subprocess.TimeoutExpired:
             log(f"  failed (no answer in {ANSWER_TIMEOUT_S}s): {cmd}")
             self.failed = True
-            return
+            return ""
 
         self._check(cmd, done.returncode)
         if done.returncode:
-            return
+            return ""
 
         text = " ".join(done.stdout.split())[:ANSWER_MAX_CHARS]
-        log(f'  answer: "{text}"')
-        if text and self.speak(text):
-            self.spoke = True
-        else:
+        if not text:
+            log(f"  failed (printed nothing): {cmd}")
             self.failed = True
+        return text
 
     def _coord(self, value: Coord, axis: int) -> int:
         if isinstance(value, str) and value.endswith("%"):
