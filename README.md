@@ -132,7 +132,7 @@ To try out your commands without speaking, combine the last two:
 | "space" | Press Space |
 | "new line" | Press Shift+Enter (line break without sending in chat apps) |
 | "again", "repeat that" | Run the previous command again |
-| "close window", "close this window" | Close the focused window (Hyprland) |
+| "close window", "close this window" | Close the focused window, after you say "yes" (Hyprland) |
 | "fullscreen", "exit fullscreen" | Toggle fullscreen on the focused window (Hyprland) |
 | "play", "pause", "next song", "previous track", "stop music" | Control the active media player (`playerctl`) |
 | "volume up/down", "louder", "quieter", "mute", "unmute" | Change output volume (`wpctl`) |
@@ -173,6 +173,7 @@ entries. It is git-ignored; `config.example.toml` is the template.
 | `dictation_model` | `small` | Multilingual model for `dictate` commands; `medium` is more accurate, slower |
 | `sounds` | `true` | Beep to tell how a command went (see below) |
 | `voice` | `espeak-ng` | Shell command that speaks the text on its stdin; empty = never speak |
+| `confirm_words` | `["yes", "yes please", "confirm"]` | What confirms a command with `confirm` (see below) |
 
 ### Sounds
 
@@ -182,6 +183,7 @@ So you know how a command went without seeing the log:
 | --- | --- |
 | 2, rising | Done. After "french" alone: speak now |
 | 1 | Heard you, but no command matched |
+| 4, alternating | Say "yes" to confirm (only if it can't speak the question) |
 | 3, falling | Failed: no such app, or a command exited with an error |
 | None | Not heard, paused, or said without the `wake_word` |
 
@@ -247,6 +249,28 @@ actions = [
   braces are left as they are.
 - Priority: a phrase equal to the whole sentence, then patterns, then
   phrases contained in the sentence, then fuzzy matches.
+
+### Confirming risky commands
+
+Add `confirm` to a command that does damage when misheard:
+
+```toml
+[[command]]
+phrases = ["shut down the computer"]
+confirm = "echo 'Shut down?'"
+actions = [{ type = "shell", cmd = "systemctl poweroff" }]
+```
+
+- `confirm` is a shell command. Inumaki speaks what it prints, then runs
+  the actions only if the next thing you say, within 10 seconds, is exactly
+  one of the `confirm_words`. No `wake_word` is needed for that answer.
+- Anything else cancels, and is handled as a normal command.
+- The question can say what is at stake: "close window" asks "Close
+  firefox?". It is checked again after your "yes", and if it has changed,
+  for example because another window got focus, Inumaki asks again.
+- If `confirm` fails or prints nothing, the command does not run and beeps
+  "failed".
+- "again" asks again too.
 
 ### Dictating in another language
 

@@ -11,7 +11,7 @@ import numpy as np
 from .audio import SAMPLE_RATE
 from .util import log
 
-Outcome = Literal["done", "unknown", "failed"]
+Outcome = Literal["done", "unknown", "failed", "ask"]
 
 # (Hz, seconds) of each beep. The number of beeps differs too, so they can be
 # told apart from across the room.
@@ -19,6 +19,7 @@ BEEPS: dict[Outcome, list[tuple[int, float]]] = {
     "unknown": [(520, 0.15)],
     "done": [(660, 0.08), (990, 0.12)],
     "failed": [(520, 0.12), (415, 0.12), (330, 0.2)],
+    "ask": [(660, 0.08), (880, 0.08), (660, 0.08), (880, 0.12)],
 }
 AMPLITUDE = 0.3
 FADE_S = 0.01  # at both ends of a beep, avoids clicks

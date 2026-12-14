@@ -27,6 +27,7 @@ launcher = "gtk-launch {id}" # or "uwsm app -- {id}.desktop"
 dictation_model = "small"    # multilingual model for `dictate` commands ("french ..."); "medium" is more accurate
 sounds = true                # beeps: 2 rising = done, 1 = not understood, 3 falling = failed
 voice = "espeak-ng"          # speaks answers; any shell command that reads text on stdin; "" = never speak
+confirm_words = ["yes", "yes please", "confirm"] # what confirms a command with `confirm`
 
 # A command has `phrases` (matched anywhere in the utterance) and/or a
 # `pattern` (Python regex on lowercased, punctuation-free text; add
@@ -38,6 +39,8 @@ voice = "espeak-ng"          # speaks answers; any shell command that reads text
 # `dictate = { language = "fr", after = "french" }` re-transcribes the
 # speech after the word "french" in that language and puts it in the
 # `{text}` placeholder (set `into = "name"` for another placeholder).
+# `confirm = "echo 'Shut down?'"` asks what that shell command prints, and
+# only runs the actions if you then say "yes".
 #
 # Action types:
 #   move           x, y         absolute; ints or "50%". Huge values clamp to the edge.
@@ -166,11 +169,13 @@ actions = [{ type = "repeat" }]
 
 # Close the focused window (Hyprland). hyprctl says "ok" even if there is no
 # window to close, so check first: that makes it beep "failed".
+# Asks e.g. "Close firefox?" first; remove the `confirm` line to close right away.
 # On older Hyprland with a hyprland.conf, replace the part after && with:
 #   hyprctl dispatch killactive
 # Other compositors: e.g. "swaymsg kill", or on X11 "xdotool getactivewindow windowclose".
 [[command]]
 phrases = ["close window", "close this window", "close the window", "kill window"]
+confirm = "hyprctl activewindow | sed -nE 's/^.class: (.*\\.)?(.*)/Close \\2?/p'"
 actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch 'hl.dsp.window.close()'" }]
 
 # Toggle fullscreen on the focused window (Hyprland), with the same check.

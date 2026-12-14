@@ -19,6 +19,8 @@ from .util import log, normalize
 REPO_DIR = Path(__file__).resolve().parent.parent
 # After a bare "type french", how long the next utterance counts as dictation.
 DICTATION_WAIT_S = 15
+# How long a "yes" counts after a `confirm` question.
+CONFIRM_WAIT_S = 10
 
 
 class Args(argparse.Namespace):
@@ -63,7 +65,8 @@ class Dispatcher:
     """Turns one transcript into actions: wake word, matching, execution.
 
     Also owns the actions that need state across utterances: "repeat"
-    and "listening", and re-transcribing commands with `dictate`.
+    and "listening", re-transcribing commands with `dictate`, and waiting
+    for a "yes" to commands with `confirm`.
     """
 
     def __init__(self, settings: Settings, commands: list[Command], executor: Executor):
@@ -95,6 +98,9 @@ class Dispatcher:
         # A `dictate` command said without text ("type french"), waiting for
         # the next utterance: (command, params, dictate spec, since)
         self.pending: tuple[Command, dict[str, str], Dictate, float] | None = None
+        self.confirm_words: set[str] = set(map(normalize, settings["confirm_words"]))
+        # A `confirm` command waiting for a "yes": (command, params, question, since)
+        self.asked: tuple[Command, dict[str, str], str, float] | None = None
         # Set in mic mode: tells the user how a command went.
         self.play: Callable[[Outcome], None] = lambda _: None
 
@@ -106,8 +112,24 @@ class Dispatcher:
 
     def __call__(self, raw: str, audio: Audio | None = None) -> None:
         text = normalize(raw)
+
+        # Only the very next utterance can confirm. Anything else cancels, and
+        # is then handled as usual.
+        asked, self.asked = self.asked, None
+        if asked and time.monotonic() - asked[3] > CONFIRM_WAIT_S:
+            log("  (confirmation timed out)")
+            asked = None
+        if asked:
+            if text.removeprefix(self.wake).strip() in self.confirm_words:
+                cmd, params, question, _ = asked
+                self._run(cmd, params, confirmed=question)
+                return
+            log("  not confirmed")
+
         if self.wake:
             if not text.startswith(self.wake):
+                if asked:
+                    self.play("unknown")
                 return
 
             text = text[len(self.wake) :].strip()
@@ -170,20 +192,46 @@ class Dispatcher:
             return
         self._run(cmd, {**params, dictate.get("into", "text"): text})
 
-    def _run(self, cmd: Command, params: dict[str, str]) -> None:
+    def _run(self, cmd: Command, params: dict[str, str], confirmed: str = "") -> None:
+        """Run a command, or ask first if it has `confirm`.
+
+        `confirmed` is the question that was answered with "yes".
+        """
         if not is_meta(cmd):
             # "again" twice in a row re-runs the same real command, and never
             # re-runs a pause/resume.
             self.last = cmd, params
 
+        if "confirm" in cmd:
+            question = self.executor.question(cmd["confirm"], params)
+            if not question:
+                self._finish()
+                return
+            # Differs if e.g. another window got focus since: ask again.
+            if question != confirmed:
+                self._ask(cmd, params, question)
+                return
+
         for action in cmd["actions"]:
             if action["type"] == "repeat":
+                if self.last and "confirm" in self.last[0]:
+                    self._run(*self.last)
+                    return
                 self._repeat()
             elif action["type"] == "listening":
                 self._set_listening(action["enabled"])
             else:
                 self.executor.run(action, params)
 
+        self._finish()
+
+    def _ask(self, cmd: Command, params: dict[str, str], question: str) -> None:
+        log(f'  asking: "{question}" (say "yes" within {CONFIRM_WAIT_S}s)')
+        if not self.executor.speak(question):
+            self.play("ask")
+        self.asked = cmd, params, question, time.monotonic()
+
+    def _finish(self) -> None:
         outcome = self.executor.finish()
         if outcome:
             self.play(outcome)
@@ -294,6 +342,13 @@ def listen_mic(
 
             log(f'heard: "{raw}" ({timing})')
             dispatch(raw, audio)
+
+            if dispatch.asked and utterances.qsize():
+                # Said before the question was out, so not an answer to it.
+                log("  ignoring what was said before the question")
+                early = [utterances.get() for _ in range(utterances.qsize())]
+                if any(a is None for a in early):
+                    utterances.put(None)  # capture failed, handled above
 
     finally:
         stop.set()
