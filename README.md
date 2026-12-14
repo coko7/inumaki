@@ -126,6 +126,7 @@ To try out your commands without speaking, combine the last two:
 | "scroll up/down" | Scroll |
 | "open terminal" | Open a terminal |
 | "open Firefox", "launch the file manager" | Launch the closest matching installed app |
+| "switch to Firefox", "focus the file manager" | Focus an open window of that app, on any workspace (Hyprland). Say it again for its next window |
 | "type Hello, world" | Type `Hello, world` |
 | "french, bonjour à tous" | Type `bonjour à tous` (dictated in French, see below) |
 | "submit", "press enter" | Press Enter |
@@ -168,6 +169,7 @@ entries. It is git-ignored; `config.example.toml` is the template.
 | `fuzzy_cutoff` | `0.8` | How close a mishearing must be to count (0-1) |
 | `screen` | `[1920, 1080]` | Resolution, used for `"50%"` coordinates |
 | `launcher` | `gtk-launch {id}` | Command used by `launch`; `{id}` is the desktop file id |
+| `focus_command` | Hyprland, Lua syntax | Command used by `focus`; `{id}` is the window address |
 | `beam_size` | `1` | Whisper beam size; higher is slower, slightly more accurate |
 | `prompt` | `auto` | Words that bias recognition; `auto` uses your command words |
 | `dictation_model` | `small` | Multilingual model for `dictate` commands; `medium` is more accurate, slower |
@@ -211,8 +213,8 @@ With `espeak-ng` installed, Inumaki also speaks:
   actions = [{ type = "say", cmd = "cat /sys/class/power_supply/BAT0/capacity" }]
   ```
 
-- **App launches.** "Opening Firefox", or "No app matches ..." with what it
-  heard, so you notice when it picked the wrong app.
+- **Apps.** "Opening Firefox" or "Switched to Firefox", or "No app matches
+  ..." with what it heard, so you notice when it picked the wrong app.
 
 Speech replaces the "done" beep. The mic is ignored while it speaks, so an
 answer can't be interrupted.
@@ -319,6 +321,7 @@ text is typed as you wrote it.
 | `shell` | `cmd` | Runs in the background via `sh` |
 | `say` | `cmd` | Runs it via `sh` and speaks what it prints |
 | `launch` | `app` | Fuzzy-matched against installed `.desktop` files |
+| `focus` | `app` | Fuzzy-matched against the apps of open windows (Hyprland) |
 | `sleep` | `ms` | |
 | `repeat` | | Runs the previous command again, with the same captured text |
 | `listening` | `enabled` | `false` pauses: only commands with `enabled = true` still match |
