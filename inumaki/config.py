@@ -150,7 +150,8 @@ Action = (
 
 # "move" -> MoveAction etc.
 ACTION_TYPES: dict[str, type] = {
-    get_args(t.__annotations__["type"])[0]: t for t in get_args(Action)
+    get_args(t.__annotations__["type"])[0]: t
+    for t in cast(tuple[type, ...], get_args(Action))
 }
 
 

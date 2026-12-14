@@ -1,4 +1,5 @@
 import io
+import os
 import queue
 import tempfile
 import threading
@@ -40,6 +41,18 @@ class OutcomeTest(unittest.TestCase):
         self.assertEqual(self.outcomes("nice weather today"), ["unknown"])
         self.assertEqual(self.outcomes("french", "bonjour"), ["done", "done"])
 
+    def test_bad_config_value_does_not_stop_inumaki(self):
+        commands = [
+            {"phrases": ["go"], "actions": [{"type": "click", "button": "centre"}]},
+            {"phrases": ["hello"], "actions": [{"type": "sleep", "ms": 0}]},
+        ]
+        played = []
+        dispatch = cli.Dispatcher(DEFAULT_SETTINGS, commands, executor())
+        dispatch.play = played.append
+        for said in "go", "hello":
+            dispatch(said)
+        self.assertEqual(played, ["failed", "done"])
+
     def test_paused_is_silent(self):
         said = "stop listening", "nice weather today", "top left", "start listening"
         self.assertEqual(self.outcomes(*said), ["done", "done"])
@@ -56,6 +69,31 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(self.finish("true"), "done")
         self.assertEqual(self.finish("exit 3", "true"), "failed")
         self.assertEqual(self.finish("no-such-command-here 2>/dev/null"), "failed")
+
+    def test_shell_command_survives_ctrl_c(self):
+        ex = executor()
+        ex.run({"type": "shell", "cmd": "exec sleep 5"})
+        proc = ex.started[0]
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        # Ctrl+C goes to the terminal's whole foreground process group.
+        self.assertNotEqual(os.getpgid(proc.pid), os.getpgid(0))
+
+    def test_accents_need_wtype_on_wayland(self):
+        for text, tools, ran, outcome in (
+            ("hello", ["ydotool", "wtype"], "ydotool", "done"),
+            ("à tous", ["ydotool", "wtype"], "wtype", "done"),
+            ("à tous", ["ydotool"], "ydotool", "failed"),
+        ):
+            with (
+                patch("shutil.which", side_effect=lambda t: t if t in tools else None),
+                patch("subprocess.run", return_value=MagicMock(returncode=0)) as run,
+            ):
+                ex = Executor(DEFAULT_SETTINGS)
+                ex.run({"type": "type", "text": "{text}"}, {"text": text})
+            cmd = run.call_args.args[0]
+            self.assertEqual((cmd[0], cmd[-1]), (ran, text))
+            self.assertEqual(ex.finish(), outcome)
 
     def test_still_running_counts_as_started(self):
         started = time.monotonic()
@@ -181,6 +219,16 @@ class MuteTest(unittest.TestCase):
         self.assertEqual(len(heard), 1)
         # A beep in the middle of a sentence is cut out; the sentence goes on.
         self.assertEqual(self.capture(quiet + speech + beep + speech + quiet), heard)
+
+
+    def test_rest_of_a_too_long_utterance_is_dropped(self):
+        longest = DEFAULT_SETTINGS["max_utterance_s"] * 1000 // audio.FRAME_MS
+        quiet, speech = [(0, False)] * 30, [(3000, False)] * 10
+        too_long = [(3000, False)] * (longest + 100)
+        self.assertEqual(self.capture(quiet + too_long + quiet), [longest])
+        # Listens again after the pause.
+        heard = self.capture(quiet + too_long + quiet + speech + quiet)
+        self.assertEqual(len(heard), 2)
 
 
 class RenderTest(unittest.TestCase):
