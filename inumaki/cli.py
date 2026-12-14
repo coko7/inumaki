@@ -12,6 +12,7 @@ from .actions import Executor
 from .audio import Audio, capture, list_devices
 from .config import Command, Dictate, Settings, load_config
 from .matching import Matcher
+from .sounds import Outcome, Sounds
 from .transcribe import Dictation, Transcriber
 from .util import log, normalize
 
@@ -94,6 +95,8 @@ class Dispatcher:
         # A `dictate` command said without text ("type french"), waiting for
         # the next utterance: (command, params, dictate spec, since)
         self.pending: tuple[Command, dict[str, str], Dictate, float] | None = None
+        # Set in mic mode: tells the user how a command went.
+        self.play: Callable[[Outcome], None] = lambda _: None
 
         # Same prefix on the raw transcript, tolerating punctuation ("Computer, ...").
         self.wake_re: re.Pattern[str] = re.compile(
@@ -113,7 +116,11 @@ class Dispatcher:
         matcher = self.matcher if self.listening else self.paused_matcher
         hit = matcher.match(text, raw)
         if not hit or not (self.listening or resumes_listening(hit[1])):
-            log("  no matching command" if self.listening else "  (paused, ignored)")
+            if self.listening:
+                log("  no matching command")
+                self.play("unknown")
+            else:
+                log("  (paused, ignored)")
             return
 
         label, cmd, params = hit
@@ -124,6 +131,7 @@ class Dispatcher:
                 # Paused after the trigger: the text comes as its own utterance.
                 self.pending = cmd, params, dictate, time.monotonic()
                 log(f'  say the {dictate["language"]} text now ({DICTATION_WAIT_S}s)')
+                self.play("done")
                 return
             params = self._dictate(dictate, params, audio)
 
@@ -158,6 +166,7 @@ class Dispatcher:
         text = text.strip().removesuffix(".")
         if not text:
             log("  nothing dictated")
+            self.play("unknown")
             return
         self._run(cmd, {**params, dictate.get("into", "text"): text})
 
@@ -167,13 +176,17 @@ class Dispatcher:
             # re-runs a pause/resume.
             self.last = cmd, params
 
+        ok = True
         for action in cmd["actions"]:
             if action["type"] == "repeat":
-                self._repeat()
+                ok = self._repeat() and ok
             elif action["type"] == "listening":
                 self._set_listening(action["enabled"])
             else:
                 self.executor.run(action, params)
+
+        ok = self.executor.finish() and ok
+        self.play("done" if ok else "failed")
 
     def _dictate(
         self, dictate: Dictate, params: dict[str, str], audio: Audio | None
@@ -207,18 +220,20 @@ class Dispatcher:
             self.pending = None
             log("  paused: only commands that resume listening are accepted")
 
-    def _repeat(self) -> None:
+    def _repeat(self) -> bool:
+        """Re-run the last command; False if there is none."""
         if self.last is None:
             log("  nothing to repeat yet")
-            return
+            return False
 
         cmd, params = self.last
         for action in cmd["actions"]:
             self.executor.run(action, params)
+        return True
 
 
 def start_capture(
-    settings: Settings,
+    settings: Settings, muted: Callable[[], bool]
 ) -> tuple[queue.Queue[Audio | None], threading.Event, list[Exception]]:
     """Run capture in a thread; the queue yields utterances, or None on failure."""
 
@@ -228,7 +243,7 @@ def start_capture(
 
     def run() -> None:
         try:
-            capture(settings["device"], settings, utterances, stop)
+            capture(settings["device"], settings, utterances, stop, muted)
         except Exception as e:
             errors.append(e)
             utterances.put(None)
@@ -245,7 +260,11 @@ def listen_mic(
         dispatch.cut_after = transcribe.cut_after
         dispatch.dictation = Dictation(settings)
 
-    utterances, stop, errors = start_capture(settings)
+    sounds = Sounds()
+    if settings["sounds"]:
+        dispatch.play = sounds.play
+
+    utterances, stop, errors = start_capture(settings, sounds.mic_muted)
     device = settings["device"] or "default source"
     log(f"Listening on {device} (backend: {backend}). Ctrl+C to quit.")
 

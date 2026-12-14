@@ -3,6 +3,7 @@ import math
 import queue
 import subprocess
 import threading
+from collections.abc import Callable
 from typing import IO, cast
 
 import numpy as np
@@ -46,8 +47,12 @@ def capture(
     settings: Settings,
     out_q: queue.Queue[Audio | None],
     stop: threading.Event,
+    muted: Callable[[], bool],
 ) -> None:
-    """Read mic, push complete utterances (float32 arrays) onto out_q."""
+    """Read mic, push complete utterances (float32 arrays) onto out_q.
+
+    Frames read while muted() are dropped; an utterance under way goes on after.
+    """
 
     cmd = [
         "parec",
@@ -90,6 +95,9 @@ def capture(
     try:
         while not stop.is_set():
             frame = read_frame()
+            if muted():
+                continue
+
             is_loud = rms(frame) > threshold
             if not voiced:
                 preroll.append(frame)

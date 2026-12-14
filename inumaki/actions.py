@@ -11,6 +11,9 @@ from .apps import AppIndex
 from .config import Action, Coord, Settings
 from .util import log
 
+# How long background commands get to fail before they count as started.
+START_WAIT_S = 1
+
 
 def fill(template: str, params: dict[str, str]) -> str:
     """Replace known "{name}" placeholders; other braces (awk, ${VAR}) stay."""
@@ -30,6 +33,9 @@ class Executor:
         self.launcher: str = settings["launcher"]
         self.apps: AppIndex = AppIndex()
         self.dry_run: bool = dry_run
+        # Since the last finish(): background processes, and whether anything failed.
+        self.started: list[subprocess.Popen[bytes]] = []
+        self.failed: bool = False
 
         wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
         if wayland or not shutil.which("xdotool"):
@@ -46,9 +52,30 @@ class Executor:
             return
 
         if shell:
-            _ = subprocess.Popen(str(args[0]), shell=True)
+            self.started.append(subprocess.Popen(str(args[0]), shell=True))
         else:
-            _ = subprocess.run([str(a) for a in args], check=False)
+            cmd = [str(a) for a in args]
+            self._check(cmd[0], subprocess.run(cmd, check=False).returncode)
+
+    def _check(self, name: str, exit_code: int) -> None:
+        if exit_code:
+            log(f"  failed (exit {exit_code}): {name}")
+            self.failed = True
+
+    def finish(self) -> bool:
+        """Whether all actions run since the last call worked, as far as exit
+        codes tell. A background command still running counts as working."""
+        deadline = time.monotonic() + START_WAIT_S
+        for proc in self.started:
+            try:
+                code = proc.wait(max(0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                continue
+            self._check(str(proc.args), code)
+
+        ok = not self.failed
+        self.started, self.failed = [], False
+        return ok
 
     def _coord(self, value: Coord, axis: int) -> int:
         if isinstance(value, str) and value.endswith("%"):
@@ -62,6 +89,7 @@ class Executor:
             found = self.apps.find(spoken)
         if not found:
             log(f'  no installed app matches "{spoken}"')
+            self.failed = True
             return
 
         app_id, name = found
@@ -71,12 +99,18 @@ class Executor:
             log(f"  (dry-run) {' '.join(cmd)}")
             return
 
-        _ = subprocess.Popen(
-            cmd,
-            start_new_session=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError as e:
+            log(f"  failed: {e}")
+            self.failed = True
+            return
+        self.started.append(proc)
 
     def run(self, action: Action, params: dict[str, str] | None = None) -> None:
         if params:  # fill "{name}" placeholders from regex captures

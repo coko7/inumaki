@@ -39,7 +39,8 @@ For now, these are the supported actions:
 
 ## Requirements
 
-- Linux with PipeWire or PulseAudio (`parec` must be available)
+- Linux with PipeWire or PulseAudio (`parec` and `pacat` must be available;
+  they come in the same package)
 - Python 3.11+
 - **Optional:** `gtk-launch` (for "open X"), `hyprctl` (for the Hyprland
   window and workspace commands), `playerctl` and `wpctl` (for the media
@@ -163,6 +164,26 @@ entries. It is git-ignored; `config.example.toml` is the template.
 | `beam_size` | `1` | Whisper beam size; higher is slower, slightly more accurate |
 | `prompt` | `auto` | Words that bias recognition; `auto` uses your command words |
 | `dictation_model` | `small` | Multilingual model for `dictate` commands; `medium` is more accurate, slower |
+| `sounds` | `true` | Beep to tell how a command went (see below) |
+
+### Sounds
+
+So you know how a command went without seeing the log:
+
+| Beeps | Meaning |
+| --- | --- |
+| 2, rising | Done. After "french" alone: speak now |
+| 1 | Heard you, but no command matched |
+| 3, falling | Failed: no such app, or a command exited with an error |
+| None | Not heard, paused, or said without the `wake_word` |
+
+- "Done" means the command ran without an error, not that a click landed
+  where you wanted. `shell` and `launch` commands still running after one
+  second count as done.
+- The mic is ignored while a sound plays and for 0.2 s after, so Inumaki
+  doesn't hear itself. Wait for the beep before the next command.
+- Without a `wake_word`, any speech that isn't a command beeps once. Set a
+  `wake_word`, or `sounds = false` to turn all sounds off.
 
 ### Commands
 

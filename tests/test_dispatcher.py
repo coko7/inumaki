@@ -13,7 +13,7 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "config.example.toml"
 
 def dispatcher(**overrides):
     settings, commands = load_config(EXAMPLE)
-    settings.update(overrides)
+    settings.update(sounds=False, **overrides)
     return cli.Dispatcher(settings, commands, MagicMock()), settings, commands
 
 
