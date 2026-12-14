@@ -68,11 +68,20 @@ class Dispatcher:
     def __init__(self, settings: Settings, commands: list[Command], executor: Executor):
         self.executor: Executor = executor
         self.matcher: Matcher = Matcher(commands, settings["fuzzy_cutoff"])
-        # While paused, only commands that turn listening back on can match.
-        self.resume_matcher: Matcher = Matcher(
-            [cmd for cmd in commands if resumes_listening(cmd)],
-            settings["fuzzy_cutoff"],
-        )
+        # Used while paused. Pause commands are in it too, though only resuming
+        # ones run: else "stop listening" fuzzy-matches "start listening".
+        listening_cmds = [
+            cmd
+            for cmd in commands
+            if any(action["type"] == "listening" for action in cmd["actions"])
+        ]
+        self.paused_matcher: Matcher = Matcher(listening_cmds, settings["fuzzy_cutoff"])
+        self.pause_phrases: set[str] = {
+            normalize(phrase)
+            for cmd in listening_cmds
+            if not resumes_listening(cmd)
+            for phrase in cmd.get("phrases", [])
+        }
         self.listening: bool = True
         self.wake: str = normalize(settings["wake_word"])
         # Last command run and its placeholder values, for the "repeat" action.
@@ -101,9 +110,9 @@ class Dispatcher:
             text = text[len(self.wake) :].strip()
             raw = self.wake_re.sub("", raw, count=1)
 
-        matcher = self.matcher if self.listening else self.resume_matcher
+        matcher = self.matcher if self.listening else self.paused_matcher
         hit = matcher.match(text, raw)
-        if not hit:
+        if not hit or not (self.listening or resumes_listening(hit[1])):
             log("  no matching command" if self.listening else "  (paused, ignored)")
             return
 
@@ -129,6 +138,14 @@ class Dispatcher:
             self.pending = None
             return None
         return self.pending[2]
+
+    def is_pause(self, raw: str) -> bool:
+        """Whether `raw` is exactly a pause phrase, which interrupts dictation."""
+        text = normalize(raw)
+        return (
+            text.startswith(self.wake)
+            and text.removeprefix(self.wake).strip() in self.pause_phrases
+        )
 
     def finish_dictation(self, text: str) -> None:
         """Run the pending `dictate` command with `text` as its dictated text."""
@@ -187,6 +204,7 @@ class Dispatcher:
         if enabled:
             log("  listening again")
         else:
+            self.pending = None
             log("  paused: only commands that resume listening are accepted")
 
     def _repeat(self) -> None:
@@ -238,7 +256,8 @@ def listen_mic(
                 sys.exit(f"Capture failed: {errors[0]}")
 
             dictate = dispatch.waiting_dictation()
-            if dictate and dispatch.dictation:
+            raw, took, length = transcribe(audio)
+            if dictate and dispatch.dictation and not dispatch.is_pause(raw):
                 started = time.monotonic()
                 text = dispatch.dictation(audio, dictate["language"])
                 took = time.monotonic() - started
@@ -246,7 +265,6 @@ def listen_mic(
                 dispatch.finish_dictation(text)
                 continue
 
-            raw, took, length = transcribe(audio)
             timing = (
                 f"{length:.1f}s audio, transcribed in {took:.1f}s, "
                 + f"{utterances.qsize()} queued"
@@ -278,7 +296,7 @@ def read_text(dispatch: Dispatcher, backend: str) -> None:
 
         if not interactive:
             log(f'heard: "{raw}"')
-        if dispatch.waiting_dictation():
+        if dispatch.waiting_dictation() and not dispatch.is_pause(raw):
             dispatch.finish_dictation(raw)
         else:
             dispatch(raw)

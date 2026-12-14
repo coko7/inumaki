@@ -28,6 +28,13 @@ printf 'top left\nopen firefox\nworkspace three\n' \
   | .venv/bin/python -m inumaki --text --dry-run
 ```
 
+The tests cover pausing, dictation and placeholders, without a mic or
+Whisper model:
+
+```bash
+.venv/bin/python -m unittest
+```
+
 ## Project structure
 
 ```
@@ -35,6 +42,7 @@ inumaki/
 ├── run.sh                 # creates .venv and config.toml, then runs the package
 ├── config.example.toml    # template config (config.toml is git-ignored)
 ├── requirements.txt
+├── tests/                 # unittest, run from the repo root
 └── inumaki/
     ├── __main__.py        # entry point for `python -m inumaki`
     ├── cli.py             # arguments, capture thread, main loop
@@ -64,8 +72,8 @@ How one utterance flows through it:
    `transcribe.Dictation` then transcribes the rest of the clip in the
    requested language; both are set on the Dispatcher in `listen_mic`.
    If the trigger came alone, the command waits in `Dispatcher.pending`
-   and `listen_mic` sends the next clip straight to `Dictation`, skipping
-   the English pass.
+   and `listen_mic` sends the next clip to `Dictation`, unless the English
+   pass heard exactly a pause phrase, which cancels the dictation.
 
 ## Adding an action type
 

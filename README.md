@@ -189,7 +189,8 @@ actions = [
 - `phrases` match anywhere in what you said; `pattern` is a Python regex
   on the lowercased, punctuation-free transcript. Add `raw = true` to match
   Whisper's original text instead (keeps casing and punctuation).
-- Named groups like `(?P<app>...)` fill `{app}` in the actions.
+- Named groups like `(?P<app>...)` fill `{app}` in the actions. Any other
+  braces are left as they are.
 - Priority: a phrase equal to the whole sentence, then patterns, then
   phrases contained in the sentence, then fuzzy matches.
 
@@ -209,9 +210,10 @@ actions = [{ type = "type", text = "{text}" }]
 
 Say it in one breath ("french, bonjour à tous"), or say "french",
 pause, then speak: if nothing follows the trigger, your next sentence
-(within 15 seconds) is transcribed in French as a whole. "in french ..."
-and "type french ..." work too; keep this command above the plain "type"
-one so it matches first.
+(within 15 seconds) is transcribed in French as a whole. Saying only a
+pause phrase ("stop listening") instead cancels the dictation and pauses.
+"in french ..." and "type french ..." work too; keep this command above
+the plain "type" one so it matches first.
 
 Pick a trigger the English model knows well: a French word like
 "baguette" gets misheard. Trigger words are added to the recognition

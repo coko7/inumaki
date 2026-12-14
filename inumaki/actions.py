@@ -1,4 +1,5 @@
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -9,6 +10,11 @@ from typing import ClassVar, cast
 from .apps import AppIndex
 from .config import Action, Coord, Settings
 from .util import log
+
+
+def fill(template: str, params: dict[str, str]) -> str:
+    """Replace known "{name}" placeholders; other braces (awk, ${VAR}) stay."""
+    return re.sub(r"\{(\w+)\}", lambda m: params.get(m[1], m[0]), template)
 
 
 class Executor:
@@ -60,7 +66,7 @@ class Executor:
 
         app_id, name = found
         log(f"  launching {name} ({app_id})")
-        cmd = [part.format(id=app_id) for part in shlex.split(self.launcher)]
+        cmd = [fill(part, {"id": app_id}) for part in shlex.split(self.launcher)]
         if self.dry_run:
             log(f"  (dry-run) {' '.join(cmd)}")
             return
@@ -75,7 +81,7 @@ class Executor:
     def run(self, action: Action, params: dict[str, str] | None = None) -> None:
         if params:  # fill "{name}" placeholders from regex captures
             filled: dict[str, object] = {
-                k: v.format_map(params) if isinstance(v, str) else v
+                k: fill(v, params) if isinstance(v, str) else v
                 for k, v in action.items()
             }
             # Same keys, strings stay strings: still the same kind of Action.
