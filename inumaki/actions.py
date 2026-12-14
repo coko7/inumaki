@@ -4,7 +4,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 import time
 from collections.abc import Callable
 from typing import ClassVar, cast
@@ -63,7 +62,10 @@ class Executor:
             self.backend = "xdotool"
 
         if not shutil.which(self.backend) and not dry_run:
-            sys.exit(f"{self.backend} not found in PATH")
+            log(
+                "ydotool (Wayland) or xdotool (X11) not found: "
+                + "mouse and keyboard commands will fail"
+            )
 
     def _run(self, *args: str | int, shell: bool = False) -> None:
         if self.dry_run:

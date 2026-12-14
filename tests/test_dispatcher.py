@@ -27,7 +27,13 @@ def typed(dispatch):
 class PauseTest(unittest.TestCase):
     def test_pausing_twice_stays_paused(self):
         dispatch, _, _ = dispatcher()
-        for said in ("stop listening", "stop listening", "stop listing", "top left"):
+        for said in (
+            "stop listening",
+            "stop listening",
+            "stop listing",
+            "top left",
+            "I wake up at six",
+        ):
             dispatch(said)
             self.assertFalse(dispatch.listening, said)
         dispatch.executor.run.assert_not_called()
@@ -38,6 +44,15 @@ class PauseTest(unittest.TestCase):
             dispatch("stop listening")
             dispatch(said)
             self.assertTrue(dispatch.listening, said)
+
+
+class WakeWordTest(unittest.TestCase):
+    def test_must_be_a_whole_word(self):
+        dispatch, _, _ = dispatcher(wake_word="computer")
+        dispatch("Computers click a lot.")
+        dispatch.executor.run.assert_not_called()
+        dispatch("Computer, click.")
+        dispatch.executor.run.assert_called_once()
 
 
 class DictationTest(unittest.TestCase):

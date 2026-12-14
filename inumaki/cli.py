@@ -127,7 +127,8 @@ class Dispatcher:
             log("  not confirmed")
 
         if self.wake:
-            if not text.startswith(self.wake):
+            # Whole words: "computer" isn't in "computers are great".
+            if not f"{text} ".startswith(f"{self.wake} "):
                 if asked:
                     self.play("unknown")
                 return
@@ -197,11 +198,6 @@ class Dispatcher:
 
         `confirmed` is the question that was answered with "yes".
         """
-        if not is_meta(cmd):
-            # "again" twice in a row re-runs the same real command, and never
-            # re-runs a pause/resume.
-            self.last = cmd, params
-
         if "confirm" in cmd:
             question = self.executor.question(cmd["confirm"], params)
             if not question:
@@ -211,6 +207,11 @@ class Dispatcher:
             if question != confirmed:
                 self._ask(cmd, params, question)
                 return
+
+        if not is_meta(cmd):
+            # "again" twice in a row re-runs the same real command, and never
+            # re-runs a pause/resume.
+            self.last = cmd, params
 
         try:
             for action in cmd["actions"]:
