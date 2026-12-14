@@ -66,7 +66,7 @@ phrases = ["stop listening", "pause listening", "go to sleep"]
 actions = [{ type = "listening", enabled = false }]
 
 [[command]]
-phrases = ["start listening", "resume listening", "wake up"]
+phrases = ["start listening", "resume listening"]
 actions = [{ type = "listening", enabled = true }]
 
 [[command]]

@@ -112,6 +112,21 @@ class FinishTest(unittest.TestCase):
             ex.run({"type": "click"})
         self.assertEqual(ex.finish(), "failed")
 
+    def test_starts_without_a_mouse_tool(self):
+        with patch("shutil.which", return_value=None):
+            ex = Executor(DEFAULT_SETTINGS)
+        commands = [
+            {"phrases": ["click"], "actions": [{"type": "click"}]},
+            {"phrases": ["hello"], "actions": [{"type": "shell", "cmd": "true"}]},
+        ]
+        played = []
+        dispatch = cli.Dispatcher(DEFAULT_SETTINGS, commands, ex)
+        dispatch.play = played.append
+        with patch("subprocess.run", side_effect=FileNotFoundError("ydotool")):
+            dispatch("click")
+        dispatch("hello")
+        self.assertEqual(played, ["failed", "done"])
+
     def test_launch_failures(self):
         for launcher, found in (
             ("no-such-launcher {id}", ("firefox", "Firefox")),

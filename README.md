@@ -61,7 +61,9 @@ You will also need write access to `/dev/uinput` (usually via adding your curren
 
 ### For X11 users only
 
-If you are using X11, you just need to install `xdotool`.
+If you are using X11, install `xdotool`. Then, in `config.toml`, replace the
+`keys` of "space", "submit" and "new line" with the xdotool ones given in the
+comments next to them: the default ones are ydotool key codes.
 
 ## Quick start
 
@@ -120,7 +122,7 @@ To try out your commands without speaking, combine the last two:
 | Say | Does |
 | --- | --- |
 | "stop listening", "go to sleep" | Pause: ignore everything until "start listening" |
-| "start listening", "wake up" | Resume acting on what you say |
+| "start listening", "resume listening" | Resume acting on what you say |
 | "top left", "bottom right", "center", ... | Move the mouse there |
 | "move up/down/left/right" | Nudge the mouse 100 px |
 | "click", "double click", "right click" | Click |

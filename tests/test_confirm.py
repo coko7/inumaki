@@ -104,6 +104,10 @@ class ConfirmTest(unittest.TestCase):
         self.say("yes")
         self.assertEqual(self.closed.read_text(), "firefoxfirefox")
 
+    def test_repeat_skips_a_refused_command(self):
+        self.say("hello", "close window", "no", "again")
+        self.check(["done", "Close firefox?", "unknown", "done"])
+
     def test_beeps_if_it_cannot_speak(self):
         self.dispatch = self.make(can_speak=False)
         self.say("close window", "yes")
