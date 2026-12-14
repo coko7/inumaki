@@ -24,6 +24,8 @@ energy_threshold = 0         # 0 = auto-calibrate at startup
 fuzzy_cutoff = 0.8
 screen = [1920, 1080]        # your resolution; needed for "%" coordinates
 launcher = "gtk-launch {id}" # or "uwsm app -- {id}.desktop"
+# For `focus`. On older Hyprland with a hyprland.conf: "hyprctl dispatch focuswindow address:{id}"
+focus_command = "hyprctl dispatch 'hl.dsp.focus({ window = \"address:{id}\" })'"
 dictation_model = "small"    # multilingual model for `dictate` commands ("french ..."); "medium" is more accurate
 sounds = true                # beeps: 2 rising = done, 1 = not understood, 3 falling = failed
 voice = "espeak-ng"          # speaks answers; any shell command that reads text on stdin; "" = never speak
@@ -52,6 +54,7 @@ confirm_words = ["yes", "yes please", "confirm"] # what confirms a command with 
 #   shell          cmd
 #   say            cmd          run it and speak what it prints
 #   launch         app          spoken app name, fuzzy-matched to installed .desktop files
+#   focus          app          spoken app name, fuzzy-matched to open windows (Hyprland)
 #   sleep          ms
 #   repeat                      re-run the previous command (with the same captured text)
 #   listening      enabled      false = pause: ignore everything except commands that resume
@@ -129,6 +132,13 @@ actions = [{ type = "shell", cmd = "xdg-terminal-exec || kitty || alacritty" }]
 [[command]]
 pattern = '^(?:please )?(?:open|launch|start) (?:up )?(?:the |an? )?(?P<app>.+?)(?: please)?$'
 actions = [{ type = "launch", app = "{app}" }]
+
+# "switch to firefox", "focus the file manager" (Hyprland). Said again, it goes
+# to the app's next window. The (?!...) leaves "switch to workspace 3",
+# "switch to the next song" etc. to the commands for those.
+[[command]]
+pattern = '^(?:please )?(?:switch to|focus(?: on)?) (?!(?:the )?(?:workspace|full ?screen|next|previous|last)\b)(?:the )?(?P<app>.+?)(?: window)?(?: please)?$'
+actions = [{ type = "focus", app = "{app}" }]
 
 # "french, bonjour à tous" (or "in french ...", "type french ...") -> types
 # "bonjour à tous". The English model only catches the trigger; `dictate`

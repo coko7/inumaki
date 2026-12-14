@@ -22,6 +22,7 @@ class Settings(TypedDict):
     fuzzy_cutoff: float
     screen: list[int]
     launcher: str
+    focus_command: str
     dictation_model: str
     sounds: bool
     voice: str
@@ -45,6 +46,8 @@ DEFAULT_SETTINGS: Settings = {
     "fuzzy_cutoff": 0.8,
     "screen": [1920, 1080],  # used for "50%"-style coordinates
     "launcher": "gtk-launch {id}",  # {id} = desktop file id
+    # {id} = window address
+    "focus_command": "hyprctl dispatch 'hl.dsp.focus({ window = \"address:{id}\" })'",
     "dictation_model": "small",  # multilingual, for commands with `dictate`
     "sounds": True,  # beep when a command worked, failed or wasn't understood
     "voice": "espeak-ng",  # shell command that speaks its stdin, "" = never speak
@@ -106,6 +109,11 @@ class LaunchAction(TypedDict):
     app: str
 
 
+class FocusAction(TypedDict):
+    type: Literal["focus"]
+    app: str
+
+
 class SleepAction(TypedDict):
     type: Literal["sleep"]
     ms: NotRequired[float]
@@ -134,6 +142,7 @@ Action = (
     | ShellAction
     | SayAction
     | LaunchAction
+    | FocusAction
     | SleepAction
     | RepeatAction
     | ListeningAction
@@ -151,6 +160,7 @@ ACTION_TYPES: frozenset[str] = frozenset(
         "shell",
         "say",
         "launch",
+        "focus",
         "sleep",
         "repeat",
         "listening",

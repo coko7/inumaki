@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shlex
@@ -8,7 +9,7 @@ import time
 from collections.abc import Callable
 from typing import ClassVar, cast
 
-from .apps import AppIndex
+from .apps import AppIndex, Window
 from .config import Action, Coord, Settings
 from .sounds import Outcome
 from .util import log
@@ -37,6 +38,7 @@ class Executor:
     def __init__(self, settings: Settings, dry_run: bool = False):
         self.screen: list[int] = settings["screen"]
         self.launcher: str = settings["launcher"]
+        self.focus_command: str = settings["focus_command"]
         self.apps: AppIndex = AppIndex()
         self.dry_run: bool = dry_run
         # Set in mic mode: says a text, or returns False if it can't.
@@ -176,6 +178,43 @@ class Executor:
         self.started.append(proc)
         self.spoke = self.speak(f"Opening {name}")
 
+    def focus(self, spoken: str) -> None:
+        """Focus an open window by app name (Hyprland)."""
+        try:
+            windows = cast(list[Window], self._hyprctl("clients"))
+            active = cast(dict[str, str], self._hyprctl("activewindow")).get("address")
+            found = self.apps.find_window(spoken, windows, active)
+            if not found:
+                log(f'  no open window matches "{spoken}"')
+                self.failed = True
+                _ = self.speak(f"No open window matches {spoken}")
+                return
+
+            address, name = found
+            log(f"  switching to {name} ({address})")
+            self._run(
+                *(fill(part, {"id": address}) for part in shlex.split(self.focus_command))
+            )
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            log(f"  failed: {e}")
+            self.failed = True
+            return
+
+        if not self.failed and not self.dry_run:
+            self.spoke = self.speak(f"Switched to {name}")
+
+    def _hyprctl(self, query: str) -> object:
+        done = subprocess.run(
+            ["hyprctl", "-j", query],
+            stdout=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            check=True,
+            timeout=ANSWER_TIMEOUT_S,
+        )
+        # Not strict: window titles may contain control characters.
+        return cast(object, json.loads(done.stdout, strict=False))
+
     def run(self, action: Action, params: dict[str, str] | None = None) -> None:
         if params:  # fill "{name}" placeholders from regex captures
             filled: dict[str, object] = {
@@ -248,6 +287,9 @@ class Executor:
 
         elif action["type"] == "launch":
             self.launch(action["app"])
+
+        elif action["type"] == "focus":
+            self.focus(action["app"])
 
         elif action["type"] == "sleep":
             time.sleep(float(action.get("ms", 100)) / 1000)

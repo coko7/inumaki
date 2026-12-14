@@ -50,8 +50,8 @@ inumaki/
     ├── sounds.py          # beeps and speech, muting the mic while they play
     ├── transcribe.py      # Whisper models, recognition hint (`prompt`), dictation
     ├── matching.py        # phrase / pattern / fuzzy matching
-    ├── actions.py         # mouse, keys, typing, shell, launch
-    ├── apps.py            # finding installed apps from .desktop files
+    ├── actions.py         # mouse, keys, typing, shell, launch, focus
+    ├── apps.py            # matching spoken names to installed apps and open windows
     └── util.py            # log(), normalize()
 ```
 
