@@ -180,6 +180,8 @@ So you know how a command went without seeing the log:
 - "Done" means the command ran without an error, not that a click landed
   where you wanted. `shell` and `launch` commands still running after one
   second count as done.
+- Some tools report success even when there was nothing to do. Make `cmd`
+  check first, like "close window" does in `config.example.toml`.
 - The mic is ignored while a sound plays and for 0.2 s after, so Inumaki
   doesn't hear itself. Wait for the beep before the next command.
 - Without a `wake_word`, any speech that isn't a command beeps once. Set a
