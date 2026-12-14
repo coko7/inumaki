@@ -25,6 +25,7 @@ fuzzy_cutoff = 0.8
 screen = [1920, 1080]        # your resolution; needed for "%" coordinates
 launcher = "gtk-launch {id}" # or "uwsm app -- {id}.desktop"
 dictation_model = "small"    # multilingual model for `dictate` commands ("french ..."); "medium" is more accurate
+sounds = true                # beeps: 2 rising = done, 1 = not understood, 3 falling = failed
 
 # A command has `phrases` (matched anywhere in the utterance) and/or a
 # `pattern` (Python regex on lowercased, punctuation-free text; add
@@ -161,19 +162,22 @@ actions = [{ type = "key", keys = "42:1 28:1 28:0 42:0" }] # KEY_LEFTSHIFT+KEY_E
 phrases = ["again", "repeat", "repeat that", "do it again", "one more time"]
 actions = [{ type = "repeat" }]
 
-# Close the focused window (Hyprland). With a Lua Hyprland config, use instead:
+# Close the focused window (Hyprland). hyprctl says "ok" even if there is no
+# window to close, so check first: that makes it beep "failed".
+# With a Lua Hyprland config, replace the part after && with:
 #   hyprctl dispatch 'hl.dsp.window.close()'
 # Other compositors: e.g. "swaymsg kill", or on X11 "xdotool getactivewindow windowclose".
 [[command]]
 phrases = ["close window", "close this window", "close the window", "kill window"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch killactive" }]
+actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch killactive" }]
 
-# Toggle fullscreen on the focused window (Hyprland). With a Lua Hyprland config:
+# Toggle fullscreen on the focused window (Hyprland), with the same check.
+# With a Lua Hyprland config, replace the part after && with:
 #   hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })'
 # Other compositors: e.g. "swaymsg fullscreen toggle".
 [[command]]
 phrases = ["fullscreen", "full screen", "toggle fullscreen", "exit fullscreen"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch fullscreen" }]
+actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch fullscreen" }]
 
 # Media: playerctl controls the active player (Spotify, browser, mpv, ...),
 # wpctl the PipeWire default output. Volume is capped at 100% (-l 1.0).

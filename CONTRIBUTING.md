@@ -28,8 +28,7 @@ printf 'top left\nopen firefox\nworkspace three\n' \
   | .venv/bin/python -m inumaki --text --dry-run
 ```
 
-The tests cover pausing, dictation and placeholders, without a mic or
-Whisper model:
+The tests run without a mic, speakers or Whisper model:
 
 ```bash
 .venv/bin/python -m unittest
@@ -48,6 +47,7 @@ inumaki/
     ├── cli.py             # arguments, capture thread, main loop
     ├── config.py          # default settings, config types, loading config.toml
     ├── audio.py           # mic capture with parec, speech segmenting, --list-devices
+    ├── sounds.py          # outcome beeps, muting the mic while they play
     ├── transcribe.py      # Whisper models, recognition hint (`prompt`), dictation
     ├── matching.py        # phrase / pattern / fuzzy matching
     ├── actions.py         # mouse, keys, typing, shell, launch
@@ -75,6 +75,11 @@ How one utterance flows through it:
    and `listen_mic` sends the next clip to `Dictation`, unless the English
    pass heard exactly a pause phrase, which cancels the dictation.
 
+4. `Executor.finish` checks exit codes, giving background commands a
+   second to fail, and `Dispatcher.play` beeps the outcome. It is set in
+   `listen_mic`, so `--text` mode is silent. `audio.capture` drops mic
+   frames while `Sounds.mic_muted()`.
+
 ## Adding an action type
 
 1. In `config.py`, add a TypedDict for it with `type: Literal["..."]`.
@@ -85,7 +90,9 @@ How one utterance flows through it:
    and `listening`, are handled in `cli.Dispatcher` instead, because
    `Executor` only sees one action at a time. Add new ones to `is_meta()`
    too, so `repeat` never re-runs them.
-4. Document it in the README's Actions table and in
+4. If it can fail, set `Executor.failed`, or append its process to
+   `Executor.started`. `_run` does this for you.
+5. Document it in the README's Actions table and in
    `config.example.toml`.
 
 ## Type checking

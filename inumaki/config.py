@@ -23,6 +23,7 @@ class Settings(TypedDict):
     screen: list[int]
     launcher: str
     dictation_model: str
+    sounds: bool
 
 
 DEFAULT_SETTINGS: Settings = {
@@ -43,6 +44,7 @@ DEFAULT_SETTINGS: Settings = {
     "screen": [1920, 1080],  # used for "50%"-style coordinates
     "launcher": "gtk-launch {id}",  # {id} = desktop file id
     "dictation_model": "small",  # multilingual, for commands with `dictate`
+    "sounds": True,  # beep when a command worked, failed or wasn't understood
 }
 
 
