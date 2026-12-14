@@ -26,6 +26,7 @@ screen = [1920, 1080]        # your resolution; needed for "%" coordinates
 launcher = "gtk-launch {id}" # or "uwsm app -- {id}.desktop"
 dictation_model = "small"    # multilingual model for `dictate` commands ("french ..."); "medium" is more accurate
 sounds = true                # beeps: 2 rising = done, 1 = not understood, 3 falling = failed
+voice = "espeak-ng"          # speaks answers; any shell command that reads text on stdin; "" = never speak
 
 # A command has `phrases` (matched anywhere in the utterance) and/or a
 # `pattern` (Python regex on lowercased, punctuation-free text; add
@@ -46,6 +47,7 @@ sounds = true                # beeps: 2 rising = done, 1 = not understood, 3 fal
 #   type           text
 #   key            keys         ydotool: "29:1 46:1 46:0 29:0" (keycode:state); xdotool: "ctrl+c"
 #   shell          cmd
+#   say            cmd          run it and speak what it prints
 #   launch         app          spoken app name, fuzzy-matched to installed .desktop files
 #   sleep          ms
 #   repeat                      re-run the previous command (with the same captured text)
@@ -227,6 +229,21 @@ actions = [{ type = "shell", cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 1" }]
 [[command]]
 phrases = ["unmute", "unmute sound", "unmute audio"]
 actions = [{ type = "shell", cmd = "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0" }]
+
+# Questions: `say` speaks what the command prints.
+
+[[command]]
+phrases = ["what time is it", "what's the time", "what is the time"]
+actions = [{ type = "say", cmd = "date '+It is %H:%M'" }]
+
+[[command]]
+phrases = ["what's playing", "what is playing", "what song is this"]
+actions = [{ type = "say", cmd = "playerctl metadata --format '{{status}}: {{title}}, {{artist}}'" }]
+
+# Title of the focused window (Hyprland). hyprctl prints "Invalid" if there is none.
+[[command]]
+phrases = ["which window", "what window is this", "which window is this"]
+actions = [{ type = "say", cmd = "hyprctl activewindow | sed -n 's/^Invalid$/No window focused/p; s/^.title: //p'" }]
 
 # Hyprland workspaces. Whisper may write digits or words, and mishear
 # "two"/"four"/"eight" as "to"/"for"/"ate", so all variants are listed.
