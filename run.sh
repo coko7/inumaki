@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 
-# Creates .venv on first run, then starts voice control. Args pass through.
+# Creates .venv on first run and updates it when requirements.txt changes, then
+# starts voice control. Args pass through.
 
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
-if [ ! -d .venv ]; then
+if [ requirements.txt -nt .venv/installed ]; then
   python3 -m venv .venv
   .venv/bin/pip install -q -r requirements.txt
+  touch .venv/installed
 fi
 
 if [ ! -f config.toml ]; then
