@@ -44,7 +44,7 @@ For now, these are the supported actions:
 - Python 3.11+
 - **Optional:** `gtk-launch` (for "open X"), `hyprctl` (for the Hyprland
   window and workspace commands), `playerctl` and `wpctl` (for the media
-  and volume commands)
+  and volume commands), `espeak-ng` (for spoken answers)
 
 ### For Wayland users only
 
@@ -137,7 +137,14 @@ To try out your commands without speaking, combine the last two:
 | "play", "pause", "next song", "previous track", "stop music" | Control the active media player (`playerctl`) |
 | "volume up/down", "louder", "quieter", "mute", "unmute" | Change output volume (`wpctl`) |
 | "volume 50", "set volume to 30%" | Set output volume to that level (max 100) |
+| "what time is it" | Say the time |
+| "what's playing" | Say the current track (`playerctl`) |
+| "which window" | Say the title of the focused window (Hyprland) |
 | "workspace 3" | Switch Hyprland workspace (1-10) |
+
+The Hyprland commands use its Lua dispatch syntax. For older versions with
+a `hyprland.conf`, the old syntax is in the comments of
+`config.example.toml`.
 
 Commands match anywhere in the sentence, so "move the mouse to the top
 left" works too, and close mishearings like "top lift" still match.
@@ -165,6 +172,7 @@ entries. It is git-ignored; `config.example.toml` is the template.
 | `prompt` | `auto` | Words that bias recognition; `auto` uses your command words |
 | `dictation_model` | `small` | Multilingual model for `dictate` commands; `medium` is more accurate, slower |
 | `sounds` | `true` | Beep to tell how a command went (see below) |
+| `voice` | `espeak-ng` | Shell command that speaks the text on its stdin; empty = never speak |
 
 ### Sounds
 
@@ -185,7 +193,30 @@ So you know how a command went without seeing the log:
 - The mic is ignored while a sound plays and for 0.2 s after, so Inumaki
   doesn't hear itself. Wait for the beep before the next command.
 - Without a `wake_word`, any speech that isn't a command beeps once. Set a
-  `wake_word`, or `sounds = false` to turn all sounds off.
+  `wake_word`, or `sounds = false` to turn all sounds off, speech included.
+
+### Spoken answers
+
+With `espeak-ng` installed, Inumaki also speaks:
+
+- **Answers.** A `say` action runs a command and speaks what it prints, up
+  to 200 characters. It beeps "failed" if the command fails, prints
+  nothing or takes over 5 seconds.
+
+  ```toml
+  [[command]]
+  phrases = ["how much battery"]
+  actions = [{ type = "say", cmd = "cat /sys/class/power_supply/BAT0/capacity" }]
+  ```
+
+- **App launches.** "Opening Firefox", or "No app matches ..." with what it
+  heard, so you notice when it picked the wrong app.
+
+Speech replaces the "done" beep. The mic is ignored while it speaks, so an
+answer can't be interrupted.
+
+For another voice, set `voice` to any shell command that reads text on
+stdin, plays it and exits when done. Without one, you only get beeps.
 
 ### Commands
 
@@ -262,6 +293,7 @@ text is typed as you wrote it.
 | `type` | `text` | |
 | `key` | `keys` | ydotool: `"28:1 28:0"` (keycode:state); xdotool: `"Return"` |
 | `shell` | `cmd` | Runs in the background via `sh` |
+| `say` | `cmd` | Runs it via `sh` and speaks what it prints |
 | `launch` | `app` | Fuzzy-matched against installed `.desktop` files |
 | `sleep` | `ms` | |
 | `repeat` | | Runs the previous command again, with the same captured text |

@@ -1,6 +1,7 @@
-"""Sounds that tell how a command went, for when you can't see the log."""
+"""Beeps and speech that tell how a command went, for when you can't see the log."""
 
 import math
+import shutil
 import subprocess
 import time
 from typing import Literal
@@ -49,7 +50,13 @@ def render(beeps: list[tuple[int, float]]) -> bytes:
 
 
 class Sounds:
-    def __init__(self) -> None:
+    def __init__(self, voice: str) -> None:
+        # Shell command that speaks the text on its stdin; "" = can't speak.
+        self.voice: str = voice
+        if voice and not shutil.which(voice.split()[0]):
+            log(f"{voice.split()[0]} not found: beeps only, no spoken answers")
+            self.voice = ""
+
         self.clips: dict[Outcome, bytes] = {k: render(v) for k, v in BEEPS.items()}
         self.muted_until: float = 0.0
 
@@ -58,13 +65,22 @@ class Sounds:
         return time.monotonic() < self.muted_until
 
     def play(self, outcome: Outcome) -> None:
-        """Play a sound to its end, muting the mic meanwhile."""
+        _ = self._run(PLAY_CMD, self.clips[outcome], timeout=3)
+
+    def speak(self, text: str) -> bool:
+        """Say `text`; False if that's not possible."""
+        if not self.voice:
+            return False
+        return self._run(["sh", "-c", self.voice], text.encode(), timeout=30)
+
+    def _run(self, cmd: list[str], data: bytes, timeout: float) -> bool:
+        """Feed `data` to a player and wait for its end, muting the mic meanwhile."""
         self.muted_until = math.inf
         try:
-            _ = subprocess.run(
-                PLAY_CMD, input=self.clips[outcome], check=False, timeout=3
-            )
+            done = subprocess.run(cmd, input=data, check=False, timeout=timeout)
+            return done.returncode == 0
         except (OSError, subprocess.TimeoutExpired) as e:
             log(f"  could not play sound: {e}")
+            return False
         finally:
             self.muted_until = time.monotonic() + MUTE_TAIL_S

@@ -24,6 +24,7 @@ class Settings(TypedDict):
     launcher: str
     dictation_model: str
     sounds: bool
+    voice: str
 
 
 DEFAULT_SETTINGS: Settings = {
@@ -45,6 +46,7 @@ DEFAULT_SETTINGS: Settings = {
     "launcher": "gtk-launch {id}",  # {id} = desktop file id
     "dictation_model": "small",  # multilingual, for commands with `dictate`
     "sounds": True,  # beep when a command worked, failed or wasn't understood
+    "voice": "espeak-ng",  # shell command that speaks its stdin, "" = never speak
 }
 
 
@@ -90,6 +92,13 @@ class ShellAction(TypedDict):
     cmd: str
 
 
+class SayAction(TypedDict):
+    """Run a shell command and speak what it prints."""
+
+    type: Literal["say"]
+    cmd: str
+
+
 class LaunchAction(TypedDict):
     type: Literal["launch"]
     app: str
@@ -121,6 +130,7 @@ Action = (
     | TypeAction
     | KeyAction
     | ShellAction
+    | SayAction
     | LaunchAction
     | SleepAction
     | RepeatAction
@@ -137,6 +147,7 @@ ACTION_TYPES: frozenset[str] = frozenset(
         "type",
         "key",
         "shell",
+        "say",
         "launch",
         "sleep",
         "repeat",

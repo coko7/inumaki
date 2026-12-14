@@ -47,7 +47,7 @@ inumaki/
     ├── cli.py             # arguments, capture thread, main loop
     ├── config.py          # default settings, config types, loading config.toml
     ├── audio.py           # mic capture with parec, speech segmenting, --list-devices
-    ├── sounds.py          # outcome beeps, muting the mic while they play
+    ├── sounds.py          # beeps and speech, muting the mic while they play
     ├── transcribe.py      # Whisper models, recognition hint (`prompt`), dictation
     ├── matching.py        # phrase / pattern / fuzzy matching
     ├── actions.py         # mouse, keys, typing, shell, launch
@@ -76,9 +76,10 @@ How one utterance flows through it:
    pass heard exactly a pause phrase, which cancels the dictation.
 
 4. `Executor.finish` checks exit codes, giving background commands a
-   second to fail, and `Dispatcher.play` beeps the outcome. It is set in
-   `listen_mic`, so `--text` mode is silent. `audio.capture` drops mic
-   frames while `Sounds.mic_muted()`.
+   second to fail, and `Dispatcher.play` beeps the outcome, unless
+   `Executor.speak` already told it. Both are set in `listen_mic`, so
+   `--text` mode is silent. `audio.capture` drops mic frames while
+   `Sounds.mic_muted()`.
 
 ## Adding an action type
 

@@ -1,5 +1,6 @@
 import io
 import queue
+import tempfile
 import threading
 import time
 import unittest
@@ -21,10 +22,11 @@ def executor(**overrides):
 
 
 class OutcomeTest(unittest.TestCase):
-    def outcomes(self, *said, worked=True):
+    def outcomes(self, *said):
         settings, commands = load_config(EXAMPLE)
-        dispatch = cli.Dispatcher(settings, commands, MagicMock())
-        dispatch.executor.finish.return_value = worked
+        ex = Executor(settings, dry_run=True)
+        ex.apps.apps = []
+        dispatch = cli.Dispatcher(settings, commands, ex)
         played = []
         dispatch.play = played.append
         with patch("builtins.input", side_effect=[*said, EOFError]):
@@ -33,7 +35,7 @@ class OutcomeTest(unittest.TestCase):
 
     def test_one_sound_per_command(self):
         self.assertEqual(self.outcomes("top left", "again"), ["done", "done"])
-        self.assertEqual(self.outcomes("top left", worked=False), ["failed"])
+        self.assertEqual(self.outcomes("open firefox"), ["failed"])
         self.assertEqual(self.outcomes("again"), ["failed"])
         self.assertEqual(self.outcomes("nice weather today"), ["unknown"])
         self.assertEqual(self.outcomes("french", "bonjour"), ["done", "done"])
@@ -51,26 +53,26 @@ class FinishTest(unittest.TestCase):
         return ex.finish()
 
     def test_shell_exit_codes(self):
-        self.assertTrue(self.finish("true"))
-        self.assertFalse(self.finish("exit 3", "true"))
-        self.assertFalse(self.finish("no-such-command-here 2>/dev/null"))
+        self.assertEqual(self.finish("true"), "done")
+        self.assertEqual(self.finish("exit 3", "true"), "failed")
+        self.assertEqual(self.finish("no-such-command-here 2>/dev/null"), "failed")
 
     def test_still_running_counts_as_started(self):
         started = time.monotonic()
-        self.assertTrue(self.finish("sleep 1.5", "sleep 1.5"))
+        self.assertEqual(self.finish("sleep 1.5", "sleep 1.5"), "done")
         self.assertLess(time.monotonic() - started, 1.4)
 
     def test_failure_does_not_stick(self):
         ex = executor()
         ex.run({"type": "shell", "cmd": "false"})
-        self.assertFalse(ex.finish())
-        self.assertTrue(ex.finish())
+        self.assertEqual(ex.finish(), "failed")
+        self.assertEqual(ex.finish(), "done")
 
     def test_mouse_tool_failure(self):
         ex = executor()
         with patch("subprocess.run", return_value=MagicMock(returncode=2)):
             ex.run({"type": "click"})
-        self.assertFalse(ex.finish())
+        self.assertEqual(ex.finish(), "failed")
 
     def test_launch_failures(self):
         for launcher, found in (
@@ -81,27 +83,77 @@ class FinishTest(unittest.TestCase):
             ex = executor(launcher=launcher)
             with patch.object(ex.apps, "find", return_value=found):
                 ex.run({"type": "launch", "app": "firefox"})
-            self.assertFalse(ex.finish(), launcher)
+            self.assertEqual(ex.finish(), "failed", launcher)
+
+
+class SpeechTest(unittest.TestCase):
+    def run_action(self, action, can_speak=True, found=None, **settings):
+        """(what was said, outcome to beep)"""
+        ex = executor(**settings)
+        said = []
+        ex.speak = lambda text: can_speak and not said.append(text)
+        with patch.object(ex.apps, "find", return_value=found):
+            ex.run(action)
+        return said, ex.finish()
+
+    def test_answer_replaces_the_beep(self):
+        say = {"type": "say", "cmd": "printf 'two\\n  lines\\n'"}
+        self.assertEqual(self.run_action(say), (["two lines"], None))
+        self.assertEqual(self.run_action(say, can_speak=False), ([], "failed"))
+
+    def test_no_answer_is_a_failure(self):
+        for cmd in "true", "echo partial; exit 1":
+            say = {"type": "say", "cmd": cmd}
+            self.assertEqual(self.run_action(say), ([], "failed"), cmd)
+        with patch("inumaki.actions.ANSWER_TIMEOUT_S", 0.1):
+            say = {"type": "say", "cmd": "exec sleep 5"}
+            self.assertEqual(self.run_action(say), ([], "failed"))
+
+    def test_long_answers_are_cut(self):
+        said, _ = self.run_action({"type": "say", "cmd": "yes word | head -n 500"})
+        self.assertEqual(len(said[0]), 200)
+
+    def test_launch_says_which_app(self):
+        launch = {"type": "launch", "app": "fire fox"}
+        ok = {"found": ("firefox", "Firefox"), "launcher": "true {id}"}
+        self.assertEqual(self.run_action(launch, **ok), (["Opening Firefox"], None))
+        self.assertEqual(self.run_action(launch, can_speak=False, **ok), ([], "done"))
+        self.assertEqual(
+            self.run_action(launch), (["No app matches fire fox"], "failed")
+        )
+
+    def test_voice_gets_text_on_stdin_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "said"
+            title = "$(touch x) `id` -- 'café'"
+            self.assertTrue(sounds.Sounds(f"cat > {out}").speak(title))
+            self.assertEqual(out.read_text(), title)
+
+    def test_missing_or_failing_voice(self):
+        for voice in "", "no-such-voice-here", "false":
+            self.assertFalse(sounds.Sounds(voice).speak("hi"), voice)
 
 
 class MuteTest(unittest.TestCase):
     def test_mic_is_muted_during_and_shortly_after_a_sound(self):
-        player = sounds.Sounds()
+        player = sounds.Sounds("cat")
         self.assertFalse(player.mic_muted())
         during = []
 
         def run(*_args, **_kwargs):
             during.append(player.mic_muted())
+            return MagicMock(returncode=0)
 
         with patch("subprocess.run", side_effect=run):
             player.play("done")
-        self.assertEqual(during, [True])
+            self.assertTrue(player.speak("hi"))
+        self.assertEqual(during, [True, True])
         self.assertTrue(player.mic_muted())
         time.sleep(sounds.MUTE_TAIL_S + 0.05)
         self.assertFalse(player.mic_muted())
 
     def test_missing_player_does_not_leave_the_mic_muted(self):
-        player = sounds.Sounds()
+        player = sounds.Sounds("")
         with patch("subprocess.run", side_effect=FileNotFoundError("pacat")):
             player.play("failed")
         self.assertLess(player.muted_until, time.monotonic() + 1)
@@ -133,7 +185,7 @@ class MuteTest(unittest.TestCase):
 
 class RenderTest(unittest.TestCase):
     def test_beeps_have_no_clipping_or_clicks(self):
-        for name, clip in sounds.Sounds().clips.items():
+        for name, clip in sounds.Sounds("").clips.items():
             pcm = np.frombuffer(clip, dtype=np.int16)
             seconds = sum(s for _, s in sounds.BEEPS[name])
             self.assertAlmostEqual(len(pcm) / audio.SAMPLE_RATE, seconds, places=2)

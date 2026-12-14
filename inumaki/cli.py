@@ -176,17 +176,17 @@ class Dispatcher:
             # re-runs a pause/resume.
             self.last = cmd, params
 
-        ok = True
         for action in cmd["actions"]:
             if action["type"] == "repeat":
-                ok = self._repeat() and ok
+                self._repeat()
             elif action["type"] == "listening":
                 self._set_listening(action["enabled"])
             else:
                 self.executor.run(action, params)
 
-        ok = self.executor.finish() and ok
-        self.play("done" if ok else "failed")
+        outcome = self.executor.finish()
+        if outcome:
+            self.play(outcome)
 
     def _dictate(
         self, dictate: Dictate, params: dict[str, str], audio: Audio | None
@@ -220,16 +220,15 @@ class Dispatcher:
             self.pending = None
             log("  paused: only commands that resume listening are accepted")
 
-    def _repeat(self) -> bool:
-        """Re-run the last command; False if there is none."""
+    def _repeat(self) -> None:
         if self.last is None:
             log("  nothing to repeat yet")
-            return False
+            self.executor.failed = True
+            return
 
         cmd, params = self.last
         for action in cmd["actions"]:
             self.executor.run(action, params)
-        return True
 
 
 def start_capture(
@@ -260,9 +259,10 @@ def listen_mic(
         dispatch.cut_after = transcribe.cut_after
         dispatch.dictation = Dictation(settings)
 
-    sounds = Sounds()
+    sounds = Sounds(settings["voice"])
     if settings["sounds"]:
         dispatch.play = sounds.play
+        dispatch.executor.speak = sounds.speak
 
     utterances, stop, errors = start_capture(settings, sounds.mic_muted)
     device = settings["device"] or "default source"

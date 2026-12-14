@@ -5,14 +5,20 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from typing import ClassVar, cast
 
 from .apps import AppIndex
 from .config import Action, Coord, Settings
+from .sounds import Outcome
 from .util import log
 
 # How long background commands get to fail before they count as started.
 START_WAIT_S = 1
+
+# Limits for `say`: the mic is muted and nothing else runs until it's done.
+ANSWER_TIMEOUT_S = 5
+ANSWER_MAX_CHARS = 200
 
 
 def fill(template: str, params: dict[str, str]) -> str:
@@ -33,9 +39,13 @@ class Executor:
         self.launcher: str = settings["launcher"]
         self.apps: AppIndex = AppIndex()
         self.dry_run: bool = dry_run
-        # Since the last finish(): background processes, and whether anything failed.
+        # Set in mic mode: says a text, or returns False if it can't.
+        self.speak: Callable[[str], bool] = lambda _: True
+        # Since the last finish(): background processes, whether anything failed,
+        # and whether speech already told the user that it worked.
         self.started: list[subprocess.Popen[bytes]] = []
         self.failed: bool = False
+        self.spoke: bool = False
 
         wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
         if wayland or not shutil.which("xdotool"):
@@ -62,9 +72,10 @@ class Executor:
             log(f"  failed (exit {exit_code}): {name}")
             self.failed = True
 
-    def finish(self) -> bool:
-        """Whether all actions run since the last call worked, as far as exit
-        codes tell. A background command still running counts as working."""
+    def finish(self) -> Outcome | None:
+        """How the actions run since the last call went, as far as exit codes
+        tell; None if they worked and speech already said so. A background
+        command still running counts as working."""
         deadline = time.monotonic() + START_WAIT_S
         for proc in self.started:
             try:
@@ -73,9 +84,41 @@ class Executor:
                 continue
             self._check(str(proc.args), code)
 
-        ok = not self.failed
-        self.started, self.failed = [], False
-        return ok
+        outcome = "failed" if self.failed else None if self.spoke else "done"
+        self.started, self.failed, self.spoke = [], False, False
+        return outcome
+
+    def answer(self, cmd: str) -> None:
+        """Say what a shell command prints."""
+        if self.dry_run:
+            log(f"  (dry-run) say output of: {cmd}")
+            return
+
+        try:
+            done = subprocess.run(
+                cmd,
+                shell=True,
+                stdout=subprocess.PIPE,
+                text=True,
+                errors="replace",
+                check=False,
+                timeout=ANSWER_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            log(f"  failed (no answer in {ANSWER_TIMEOUT_S}s): {cmd}")
+            self.failed = True
+            return
+
+        self._check(cmd, done.returncode)
+        if done.returncode:
+            return
+
+        text = " ".join(done.stdout.split())[:ANSWER_MAX_CHARS]
+        log(f'  answer: "{text}"')
+        if text and self.speak(text):
+            self.spoke = True
+        else:
+            self.failed = True
 
     def _coord(self, value: Coord, axis: int) -> int:
         if isinstance(value, str) and value.endswith("%"):
@@ -90,6 +133,7 @@ class Executor:
         if not found:
             log(f'  no installed app matches "{spoken}"')
             self.failed = True
+            _ = self.speak(f"No app matches {spoken}")
             return
 
         app_id, name = found
@@ -111,6 +155,7 @@ class Executor:
             self.failed = True
             return
         self.started.append(proc)
+        self.spoke = self.speak(f"Opening {name}")
 
     def run(self, action: Action, params: dict[str, str] | None = None) -> None:
         if params:  # fill "{name}" placeholders from regex captures
@@ -178,6 +223,9 @@ class Executor:
 
         elif action["type"] == "shell":
             self._run(action["cmd"], shell=True)
+
+        elif action["type"] == "say":
+            self.answer(action["cmd"])
 
         elif action["type"] == "launch":
             self.launch(action["app"])
