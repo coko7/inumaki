@@ -142,6 +142,10 @@ To try out your commands without speaking, combine the last two:
 | "which window" | Say the title of the focused window (Hyprland) |
 | "workspace 3" | Switch Hyprland workspace (1-10) |
 
+The Hyprland commands use its Lua dispatch syntax. For older versions with
+a `hyprland.conf`, the old syntax is in the comments of
+`config.example.toml`.
+
 Commands match anywhere in the sentence, so "move the mouse to the top
 left" works too, and close mishearings like "top lift" still match.
 

@@ -166,20 +166,20 @@ actions = [{ type = "repeat" }]
 
 # Close the focused window (Hyprland). hyprctl says "ok" even if there is no
 # window to close, so check first: that makes it beep "failed".
-# With a Lua Hyprland config, replace the part after && with:
-#   hyprctl dispatch 'hl.dsp.window.close()'
+# On older Hyprland with a hyprland.conf, replace the part after && with:
+#   hyprctl dispatch killactive
 # Other compositors: e.g. "swaymsg kill", or on X11 "xdotool getactivewindow windowclose".
 [[command]]
 phrases = ["close window", "close this window", "close the window", "kill window"]
-actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch killactive" }]
+actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch 'hl.dsp.window.close()'" }]
 
 # Toggle fullscreen on the focused window (Hyprland), with the same check.
-# With a Lua Hyprland config, replace the part after && with:
-#   hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" })'
+# On older Hyprland with a hyprland.conf, replace the part after && with:
+#   hyprctl dispatch fullscreen
 # Other compositors: e.g. "swaymsg fullscreen toggle".
 [[command]]
 phrases = ["fullscreen", "full screen", "toggle fullscreen", "exit fullscreen"]
-actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch fullscreen" }]
+actions = [{ type = "shell", cmd = "hyprctl activewindow | grep -q '^Window' && hyprctl dispatch 'hl.dsp.window.fullscreen()'" }]
 
 # Media: playerctl controls the active player (Spotify, browser, mpv, ...),
 # wpctl the PipeWire default output. Volume is capped at 100% (-l 1.0).
@@ -247,45 +247,45 @@ actions = [{ type = "say", cmd = "hyprctl activewindow | sed -n 's/^Invalid$/No 
 
 # Hyprland workspaces. Whisper may write digits or words, and mishear
 # "two"/"four"/"eight" as "to"/"for"/"ate", so all variants are listed.
-# With a Lua Hyprland config, use instead:
-#   hyprctl dispatch 'hl.dsp.focus({ workspace = '1' })'
+# On older Hyprland with a hyprland.conf, use instead:
+#   hyprctl dispatch workspace 1
 
 [[command]]
 phrases = ["workspace 1", "workspace one"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 1" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 1 })'" }]
 
 [[command]]
 phrases = ["workspace 2", "workspace two", "workspace to", "workspace too"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 2" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 2 })'" }]
 
 [[command]]
 phrases = ["workspace 3", "workspace three"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 3" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 3 })'" }]
 
 [[command]]
 phrases = ["workspace 4", "workspace four", "workspace for"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 4" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 4 })'" }]
 
 [[command]]
 phrases = ["workspace 5", "workspace five"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 5" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 5 })'" }]
 
 [[command]]
 phrases = ["workspace 6", "workspace six"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 6" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 6 })'" }]
 
 [[command]]
 phrases = ["workspace 7", "workspace seven"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 7" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 7 })'" }]
 
 [[command]]
 phrases = ["workspace 8", "workspace eight", "workspace ate"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 8" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 8 })'" }]
 
 [[command]]
 phrases = ["workspace 9", "workspace nine"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 9" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 9 })'" }]
 
 [[command]]
 phrases = ["workspace 10", "workspace ten"]
-actions = [{ type = "shell", cmd = "hyprctl dispatch workspace 10" }]
+actions = [{ type = "shell", cmd = "hyprctl dispatch 'hl.dsp.focus({ workspace = 10 })'" }]
